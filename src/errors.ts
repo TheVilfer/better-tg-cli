@@ -161,6 +161,13 @@ export const SESSION_ERRORS: ReadonlySet<string> = new Set([
   "USER_DEACTIVATED_BAN",
 ]);
 
+/**
+ * Why Telegram revoked a login with AUTH_KEY_DUPLICATED: the same login was connected more than once
+ * at a time (another computer, a copied profile, or an older version that let commands run in parallel).
+ */
+export const DUPLICATED_MESSAGE =
+  "Telegram ended this session (AUTH_KEY_DUPLICATED): the same login was connected from two places at once, so Telegram revoked it. Log in again, and never use one login from two computers or copied profiles at the same time.";
+
 /** The RPC error name of a session that ended, if `error` is one. */
 export function sessionEndedBy(error: unknown): string | undefined {
   const name = (error as { errorMessage?: unknown } | null)?.errorMessage;
@@ -240,7 +247,10 @@ export function errorDetails(
     if (ended) {
       return {
         code: "session_expired",
-        message: `Telegram ended this session (${ended})`,
+        message:
+          ended === "AUTH_KEY_DUPLICATED"
+            ? DUPLICATED_MESSAGE
+            : `Telegram ended this session (${ended})`,
         exitCode: EXIT.NOT_LOGGED_IN,
         hint: loginHint(),
       };

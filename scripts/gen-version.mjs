@@ -178,6 +178,7 @@ if (skillCurrent !== skillOut) {
     "TG_READ_ONLY",
     "TG_LOG_LEVEL",
     "TG_FLOOD_WAIT_MAX",
+    "TG_SESSION_WAIT",
     "TG_TRANSPORT",
     "TG_NO_UPDATE_CHECK",
   ];

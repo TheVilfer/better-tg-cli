@@ -117,7 +117,7 @@ With `--json` stdout holds exactly one JSON value, the result or
 `{"error":{"code","message","hint"?,"command"?,"candidates"?,"retryAfterSeconds"?,"listedAt"?}}`. Stable codes include
 `chat_not_found`, `ambiguous_chat`, `chat_not_exact`, `ambiguous_or_unverified`, `not_a_forum`,
 `invalid_argument`, `usage`, `write_disabled`, `not_configured`, `session_expired`, `network`,
-`flood_wait`, `telegram_rpc` and `refused`. Exit 3 has its own line, `{"error":"approval_required",…}`.
+`flood_wait`, `session_busy`, `telegram_rpc` and `refused`. Exit 3 has its own line, `{"error":"approval_required",…}`.
 Exceptions: `onboard --json` and `watch --json` print JSON Lines (one event or message per line),
 and `avatar --json` for a chat with no profile photo prints a plain text line. `telegram api`
 takes no `--json` (exit 2, `usage`); see [api.md](api.md#errors).
@@ -132,6 +132,11 @@ A bad number or value exits 2 before anything is sent or approved.
   (`wss://*.web.telegram.org`) by itself and remembers it for the profile; `TG_TRANSPORT=wss|tcp`
   forces one. A network error is not a reason to log in again.
 - **`session_expired` (exit 5)** at connect or on any call: Telegram ended the session; log in again.
+  With `AUTH_KEY_DUPLICATED` the same login was connected twice at once (two computers, a copied
+  profile): log in again and keep one login in one place.
+- **`session_busy`:** another `telegram` command holds the login (the message names it). Telegram
+  allows one connection per login, so commands queue up for `TG_SESSION_WAIT` seconds (120 by
+  default) and then fail. Run commands one after another; stop a `watch` that is still running.
 - **`CHANNELS_TOO_MUCH` on `join`:** the account is in too many channels; the user leaves some.
 - **`Could not find the input entity`:** the ID is not among the user's dialogs; use `@username`.
 - **A chat the user just joined or renamed is `chat_not_found`** (the error has `listedAt`): reads
