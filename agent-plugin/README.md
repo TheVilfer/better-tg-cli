@@ -51,7 +51,7 @@ hermes plugins enable better-tg-cli
   the Telegram account; `telegram logout` ends it.
 - **Environment.** `mcp.json` forwards only `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR` (needed
   for the Linux Secret Service) and the CLI's own settings `TG_PROFILE`, `TG_READ_ONLY`,
-  `TG_LOG_LEVEL`, `TG_FLOOD_WAIT_MAX`, `TG_TRANSPORT`, `TG_NO_UPDATE_CHECK`. The package never
+  `TG_LOG_LEVEL`, `TG_FLOOD_WAIT_MAX`, `TG_SESSION_WAIT`, `TG_TRANSPORT`, `TG_NO_UPDATE_CHECK`. The package never
   forwards a credential. If you keep the session in 1Password, define the `telegram` server in
   your own `config.yaml` with `OP_SERVICE_ACCOUNT_TOKEN` in its `env` (a `config.yaml` server
   replaces the package's).
