@@ -28,6 +28,7 @@ import {
 import type { CachedChat } from "./dialog-cache.js";
 import {
   CliError,
+  DUPLICATED_MESSAGE,
   EXIT,
   formatCandidates,
   SESSION_ERRORS,
@@ -49,6 +50,7 @@ export const SESSION_EXPIRED = "Session expired or was revoked.";
 
 let clientInstance: TelegramClient | null = null;
 let clientSession: string | undefined;
+let releaseConnectionLock: (() => void) | null = null;
 
 const ANOTHER_ACCOUNT_ERROR =
   "Another account logged in after this write was approved. Nothing was sent; run the command again for a new approval.";
@@ -92,19 +94,26 @@ export async function getClient(snapshot?: TgConfig): Promise<TelegramClient> {
   }
 
   const testServers = !!config.testServers;
-  clientInstance = await connectClient(
-    (t) =>
-      new TelegramClient(
-        new StringSession(sessionString),
-        apiId,
-        apiHash,
-        clientParams(testServers, t)
-      ),
-    { setting: transportSetting(undefined, config) }
-  );
-  clientSession = sessionString;
-
-  await checkSession(clientInstance);
+  const sessionLock = await import("./session-lock.js");
+  await sessionLock.acquireSessionLock();
+  releaseConnectionLock = sessionLock.releaseSessionLock;
+  try {
+    clientInstance = await connectClient(
+      (t) =>
+        new TelegramClient(
+          new StringSession(sessionString),
+          apiId,
+          apiHash,
+          clientParams(testServers, t)
+        ),
+      { setting: transportSetting(undefined, config) }
+    );
+    clientSession = sessionString;
+    await checkSession(clientInstance);
+  } catch (error) {
+    await disconnectClient();
+    throw error;
+  }
 
   return clientInstance;
 }
@@ -138,7 +147,11 @@ export async function checkSession(
     if (!isAuthError(error)) {
       throw error;
     }
-    throw new CliError(SESSION_EXPIRED, "session_expired", EXIT.NOT_LOGGED_IN, {
+    const summary =
+      sessionEndedBy(error) === "AUTH_KEY_DUPLICATED"
+        ? `${SESSION_EXPIRED} ${DUPLICATED_MESSAGE}`
+        : SESSION_EXPIRED;
+    throw new CliError(summary, "session_expired", EXIT.NOT_LOGGED_IN, {
       hint: loginHint(),
     });
   }
@@ -171,6 +184,8 @@ export async function disconnectClient(): Promise<void> {
     } catch {}
     clientInstance = null;
   }
+  releaseConnectionLock?.();
+  releaseConnectionLock = null;
   clientSession = undefined;
   resolvedChatCache.clear();
   dialogsCache = null;

@@ -133,6 +133,18 @@ file says why.
   to stderr at ERROR unless `TG_LOG_LEVEL` says otherwise, so `--json` stays parseable. A write
   approved in mode "ask" connects only as the account it was approved for. The mock client is
   imported on demand so a normal run never loads it.
+- **One connection per login** (`src/session-lock.ts`). Telegram lets an authorization keep only
+  one main session to its home DC (unless `tmp_sessions > 1`); parallel connections with the same
+  auth key, even from one IP, get `AUTH_KEY_DUPLICATED` and the key revoked
+  (core.telegram.org/api/errors). Every CLI run opens its own connection and the MCP server spawns
+  one CLI per tool call, so an agent calling in parallel lost the login (#185). `getClient()` takes
+  the profile's `session.lock` before it connects and `disconnectClient()` (or process exit) lets go;
+  the others wait up to `TG_SESSION_WAIT` s (120) and fail with `session_busy`, naming the holder's
+  first argument (never the rest of argv, which may hold message text). The holder touches the file
+  every 15 s; a lock untouched for 60 s, or left by a dead pid on this host, is taken over, so a
+  `watch` running for hours keeps it while a killed process does not. Login (`auth`, `onboard`)
+  makes a new key and does not take the lock. The mock client never does. The module is imported on demand, like the mock client, so the
+  formatter barrel stays under the module limit.
 - **Teardown** uses `destroy()`: it closes the main connection and every borrowed sender (such
   as a file-download DC). `disconnect()` leaves the secondary download loop alive, which then
   throws `TIMEOUT`.
