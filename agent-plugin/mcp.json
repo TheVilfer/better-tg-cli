@@ -6,7 +6,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "better-tg-cli@0.41.2",
+        "better-tg-cli@0.41.3",
         "mcp"
       ],
       "cwd": "${PLUGIN_DATA}",
