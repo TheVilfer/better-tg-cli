@@ -99,7 +99,7 @@ The same reaction as one JSON body:
 `telegram api messages.SendReaction --params '{"peer":{"_chat":"me"},"msgId":1,"reaction":[{"_":"reactionEmoji","emoticon":"👍"}]}'`.
 A reply as a nested constructor:
 `telegram api messages.SendMessage --params '{"peer":{"_chat":"me"},"message":"hi","replyTo":{"_":"inputReplyToMessage","replyToMsgId":1}}'`.
-For a plain reaction or reply the regular `react me 1 👍` and `reply me 1 -` are better.
+For plain reactions or a reply the regular `react me 1 👍 ❤️ 🔥` and `reply me 1 -` are better.
 
 ## Errors
 
