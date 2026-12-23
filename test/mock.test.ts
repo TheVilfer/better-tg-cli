@@ -230,6 +230,23 @@ describe("mock account: writes change the world and are saved", () => {
     expect(
       (await getReactionsList(client, "@alice_example", 4)).reactions
     ).toEqual([{ user: "Mock", emoji: "🔥" }]);
+    const multi = await reactToMessage(client, "@alice_example", 4, [
+      "❤️",
+      "👍",
+      "🔥",
+    ]);
+    expect(multi).toMatchObject({
+      emoji: "❤️",
+      emojis: ["❤️", "👍", "🔥"],
+      removed: false,
+    });
+    expect(
+      (await getReactionsList(client, "@alice_example", 4)).reactions
+    ).toEqual([
+      { user: "Mock", emoji: "❤️" },
+      { user: "Mock", emoji: "👍" },
+      { user: "Mock", emoji: "🔥" },
+    ]);
     await reactToMessage(client, "@alice_example", 4, undefined, {
       remove: true,
     });
@@ -243,7 +260,7 @@ describe("mock account: writes change the world and are saved", () => {
       readInboxMaxId: 6,
       unreadCount: 0,
     });
-    expect(saves).toBe(4);
+    expect(saves).toBe(5);
     await expect(
       sendMessage(client, "@alice_example", "x", 99)
     ).rejects.toThrow(/MSG_ID_INVALID/);
@@ -446,6 +463,53 @@ describe("CLI in mock mode (from src/)", () => {
         refused = String((error as { stderr?: string }).stderr);
       }
       expect(refused).toMatch(/does nothing in mock mode/);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("CLI in mock mode: multiple reactions", () => {
+  const home = mkdtempSync(join(tmpdir(), "tg-mock-react-"));
+  const state = join(home, "state.json");
+  const run = (...args: string[]) =>
+    execFileSync(process.execPath, [...cliArgs(), ...args], {
+      encoding: "utf-8",
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        APPDATA: join(home, "AppData"),
+        TG_MOCK: state,
+        TG_NO_UPDATE_CHECK: "1",
+        TG_PROFILE: "",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+  it("accepts several emojis and clears them with --remove", () => {
+    try {
+      const added = JSON.parse(
+        run("react", "Alice Example", "4", "❤️,👍", "🔥", "--json")
+      );
+      expect(added).toMatchObject({
+        ok: true,
+        action: "react",
+        messageId: 4,
+        emoji: "❤️",
+        emojis: ["❤️", "👍", "🔥"],
+        removed: false,
+      });
+      const removed = JSON.parse(
+        run("react", "Alice Example", "4", "--remove", "--json")
+      );
+      expect(removed).toMatchObject({
+        ok: true,
+        action: "react",
+        messageId: 4,
+        emojis: [],
+        removed: true,
+      });
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

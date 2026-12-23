@@ -14,8 +14,19 @@ import { formatJson } from "../formatters/json.js";
 import { assertWriteEnabled } from "../guard.js";
 import ora from "../spinner.js";
 
+export const parseReactionEmojis = (values: string[]): string[] => [
+  ...new Set(
+    values
+      .flatMap((value) => value.split(/[,\s]+/))
+      .map((value) => value.trim())
+      .filter(Boolean)
+  ),
+];
+
 export const reactCommand = new Command("react")
-  .description("React to a message with an emoji (or remove your reaction)")
+  .description(
+    "React to a message with one or more emojis (or remove your reactions)"
+  )
   .argument("<chat>", "Chat name, username (@user), or ID")
   .argument(
     "<messageId>",
@@ -23,18 +34,19 @@ export const reactCommand = new Command("react")
     positiveInt
   )
   .argument(
-    "[emoji]",
-    "Emoji reaction, e.g. 👍 (omit together with --remove to clear it)"
+    "[emojis...]",
+    "One or more emoji reactions, e.g. 👍 ❤️ 🔥 (comma-separated allowed; omit with --remove)"
   )
   .option("--big", "Play the big / animated reaction effect")
-  .option("--remove", "Remove your reaction from the message")
+  .option("--remove", "Remove your reactions from the message")
   .option("--json", "Output as JSON")
-  .action(async (chat, messageId, emoji, options) => {
+  .action(async (chat, messageId, emojiArgs: string[], options) => {
     const id: number = messageId;
-    if (!emoji && !options.remove) {
+    const emojis = parseReactionEmojis(emojiArgs);
+    if (!emojis.length && !options.remove) {
       fail(
         usageError(
-          "Provide an emoji to react with, or use --remove to clear your reaction"
+          "Provide one or more emoji reactions, or use --remove to clear your reactions"
         )
       );
     }
@@ -42,13 +54,13 @@ export const reactCommand = new Command("react")
 
     const spinner = ora(
       options.remove
-        ? `Removing reaction on #${id}...`
-        : `Reacting ${emoji} to #${id}...`
+        ? `Removing reactions on #${id}...`
+        : `Reacting ${emojis.join(" ")} to #${id}...`
     ).start();
 
     try {
       const client = await getClient();
-      const result = await reactToMessage(client, chat, id, emoji, {
+      const result = await reactToMessage(client, chat, id, emojis, {
         big: options.big,
         remove: options.remove,
       });
@@ -57,7 +69,7 @@ export const reactCommand = new Command("react")
         timestamp: new Date().toISOString(),
         command: "react",
         target: chat,
-        message: `#${id} ${result.removed ? "(removed)" : result.emoji}`,
+        message: `#${id} ${result.removed ? "(removed)" : result.emojis.join(" ")}`,
         result: { success: true },
       });
 
@@ -77,13 +89,13 @@ export const reactCommand = new Command("react")
       } else if (result.removed) {
         console.log(
           chalk.green(
-            `✓ Removed your reaction on #${id} in "${result.chatTitle}"`
+            `✓ Removed your reactions on #${id} in "${result.chatTitle}"`
           )
         );
       } else {
         console.log(
           chalk.green(
-            `✓ Reacted ${result.emoji} to #${id} in "${result.chatTitle}"`
+            `✓ Reacted ${result.emojis.join(" ")} to #${id} in "${result.chatTitle}"`
           )
         );
       }
@@ -94,7 +106,7 @@ export const reactCommand = new Command("react")
         timestamp: new Date().toISOString(),
         command: "react",
         target: chat,
-        message: `#${id} ${emoji ?? "(remove)"}`,
+        message: `#${id} ${emojiArgs.join(" ") || "(remove)"}`,
         result: {
           success: false,
           error: error instanceof Error ? error.message : String(error),
