@@ -32,7 +32,7 @@ hermes plugins enable better-tg-cli
   terminal prompt or an OS dialog, never through MCP.
 - The `telegram_setup` tool only opens the local login page in your browser: you log in and pick the
   write mode there yourself, and the agent never sees the code, password or session. Logout and
-  account transfer are not exposed over MCP.
+  ownership transfer of a group or channel are not exposed over MCP.
 - `TG_READ_ONLY=1` in your profile's environment turns every write off.
 - Commands with an audit log try to record the result in `audit.jsonl` in the active profile's
   folder. A write stopped for approval or with writes off ends before it, and not every write has

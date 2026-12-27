@@ -31,8 +31,10 @@ the macOS Keychain, the Linux Secret Service, Windows DPAPI or 1Password.
   dialog, and can expire (`--for 1h`). Commands with an audit log try to record the result in
   `audit.jsonl` in the profile's folder; a write stopped for approval or with writes off ends
   before it, and not every write has one, so a missing entry proves nothing.
-- Login, logout and account transfer need a person at a terminal; the MCP server (if you add it)
-  never exposes them.
+- You log in yourself, on a local page in your browser or in your own terminal; Claude can open the
+  page (`telegram onboard`, or `telegram_setup` if you add the MCP server) but never sees the code,
+  password or session. Transferring ownership of a group or channel asks for your 2FA password. The
+  MCP server exposes neither logout nor ownership transfer.
 
 ## Credentials the CLI reads, and where each one goes
 
