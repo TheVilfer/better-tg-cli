@@ -1,4 +1,9 @@
-import { qrLoginDriver, saveLogin } from "./auth.js";
+import {
+  qrLoginDriver,
+  revokeSession,
+  saveLogin,
+  saveOrRevoke,
+} from "./auth.js";
 import { fetchInviteCredentials } from "./broker.js";
 import {
   disconnectClient,
@@ -103,14 +108,19 @@ export function openSetupPage(options: {
     s: string,
     creds: { apiId: number; apiHash: string },
     invite: boolean
-  ) => {
-    if (freshSessionString() !== before) {
-      throw new Error(
-        "Another login was saved in this profile while this page was open, so it was not replaced. Close this page; if the account is still not the right one, start the setup again."
-      );
-    }
-    saveLogin(s, creds, invite, testDc);
-  };
+  ) =>
+    saveOrRevoke(
+      s,
+      () => {
+        if (freshSessionString() !== before) {
+          throw new Error(
+            "Another login was saved in this profile while this page was open, so it was not replaced. Close this page; if the account is still not the right one, start the setup again."
+          );
+        }
+        saveLogin(s, creds, invite, testDc);
+      },
+      () => revokeSession(s, creds, testDc)
+    );
   return startOnboarding({
     driver: options.modeOnly ? { login: notLogin } : qrLoginDriver(testDc),
     redeemInvite: options.modeOnly

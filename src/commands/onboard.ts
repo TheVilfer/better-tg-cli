@@ -2,8 +2,10 @@ import { spawn } from "node:child_process";
 
 import { Command } from "commander";
 
+import { CliError } from "../errors.js";
 import type { OnboardEvent } from "../onboard.js";
 import { checkStoredSession, openSetupPage } from "../setup.js";
+import { assertConfigDirWritable } from "../writable.js";
 
 const HUMAN: Record<OnboardEvent["event"], (e: never) => string> = {
   url: (e: { url: string }) =>
@@ -82,14 +84,19 @@ export const onboardCommand = new Command("onboard")
       let state: Awaited<ReturnType<typeof checkStoredSession>>["state"];
       let checked: string | undefined;
       try {
+        assertConfigDirWritable();
         ({ state, snapshot: checked } = await checkStoredSession());
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (opts.json) {
-          emit({ event: "error", message });
+          emit({
+            event: "error",
+            message,
+            ...(error instanceof CliError ? { code: error.code } : {}),
+          });
         } else {
           console.error(
-            `${message}\nNothing changed: the stored login could not be checked. Run "telegram onboard" again once this is fixed.`
+            `${message}\nNothing changed. Run "telegram onboard" again once this is fixed.`
           );
         }
         process.exit(1);

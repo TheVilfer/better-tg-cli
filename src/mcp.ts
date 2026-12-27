@@ -52,8 +52,10 @@ import type { Prepared, PrepareOptions } from "./plugins/manage.js";
 import { parseSource } from "./plugins/source.js";
 import { loadPlugin, readLock, snapshotId } from "./plugins/store.js";
 import { checkStoredSession, openSetupPage } from "./setup.js";
+import { errorMessage } from "./text.js";
 import { isCompiledBinary } from "./update.js";
 import { VERSION } from "./version.js";
+import { assertConfigDirWritable } from "./writable.js";
 import { savedMode } from "./write-mode.js";
 import { parseWriteState } from "./write-state.js";
 import { getWriteValue } from "./write-store.js";
@@ -1971,6 +1973,19 @@ export async function runSetup(
   }
   let state: Awaited<ReturnType<typeof checkStoredSession>>["state"];
   let checked: string | undefined;
+  try {
+    assertConfigDirWritable();
+  } catch (error) {
+    return {
+      ...text(
+        maskForModel(`${errorMessage(error)}\nNothing changed.`, "echo"),
+        true
+      ),
+      ...(error instanceof CliError
+        ? { structuredContent: { code: error.code } }
+        : {}),
+    };
+  }
   try {
     ({ state, snapshot: checked } = await checkStoredSession());
   } catch (error) {

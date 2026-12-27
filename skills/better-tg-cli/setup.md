@@ -47,7 +47,8 @@ Use whatever tools the client exposes: MCP tools when they are there, the CLI ot
   API keys), scans a QR code, types the 2FA password and picks the write mode. Relay the `url`
   event if no browser opened. Events: `url`, `waiting_invite`, `waiting_scan`, `need_password`,
   `logged_in`, `waiting_mode`, `mode`, then `done` (exit 0); `timeout` (exit 1). An `error` before
-  `url` (the stored login could not be checked: locked store, no network) ends the process with
+  `url` (the config folder is not writable, or the stored login could not be checked: locked store,
+  no network) ends the process with
   exit 1: tell the user the message. An `error` after `url`, while the process still runs, means
   that attempt failed and the page offers a retry, so keep waiting. A stored session that Telegram no
   longer accepts gives `session_expired` and a new login on the same page. `already_logged_in`
@@ -57,6 +58,19 @@ Use whatever tools the client exposes: MCP tools when they are there, the CLI ot
   opens on the machine that runs the MCP server.
 - **SSH or no browser:** ask the user to run `telegram auth --qr` (own API keys) or
   `telegram auth --login-key --qr` in their own terminal. It is interactive; never run it for them.
+
+**`config_dir_unwritable`** (the `code` of an `error` event, or `EPERM`/`EACCES` on the config folder,
+often on Windows): your sandbox blocks `%APPDATA%\tg` (`~/.config/tg` elsewhere). Do not retry in
+the sandbox or move the folder. Ask the user to let `telegram` run outside it: every later command
+needs that folder too, so a login from their own terminal is not enough.
+
+- **Codex:** approve the command outside the sandbox, or have the user add
+  `prefix_rule(pattern = ["telegram"], decision = "allow")` to `~/.codex/rules/default.rules` and
+  restart Codex. The MCP server (`telegram mcp`) runs outside the command sandbox already.
+- **Other agents:** use the client's own exception for one command, or the MCP server.
+
+The write mode still applies outside the sandbox. If a login was cut short, the user should check
+Telegram → Settings → Devices for one that was left behind.
 
 Never run `telegram auth` yourself, never fill in the page, and never ask for a login code, 2FA
 password, login key or api_hash in the chat. `telegram check` connects and checks the session;
