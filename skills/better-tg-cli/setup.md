@@ -65,11 +65,12 @@ the sandbox or move the folder. Ask the user to let `telegram` run outside it: e
 needs that folder too, so a login from their own terminal is not enough.
 
 - **Codex:** approve the command outside the sandbox, or have the user add
-  `prefix_rule(pattern = ["telegram"], decision = "allow")` to `~/.codex/rules/default.rules` and
+  `prefix_rule(pattern = ["telegram"], decision = "prompt")` to `~/.codex/rules/default.rules` and
   restart Codex. The MCP server (`telegram mcp`) runs outside the command sandbox already.
 - **Other agents:** use the client's own exception for one command, or the MCP server.
 
-The write mode still applies outside the sandbox. If a login was cut short, the user should check
+Do not suggest a blanket `allow` for `telegram`: outside the sandbox `download`, `sync` and plugins
+can write local files, which the write mode (it covers Telegram only) does not limit. If a login was cut short, the user should check
 Telegram → Settings → Devices for one that was left behind.
 
 Never run `telegram auth` yourself, never fill in the page, and never ask for a login code, 2FA
