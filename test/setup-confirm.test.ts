@@ -33,6 +33,7 @@ const machine = vi.hoisted(() => ({
   tty: false,
   answer: true,
   asked: [] as string[],
+  invoked: [] as string[],
   stateError: undefined as unknown,
   duringCheck: undefined as undefined | (() => void),
   page: undefined as undefined | Record<string, any>,
@@ -60,7 +61,8 @@ vi.mock(import("../src/transport.js"), async (orig) => ({
   ...(await orig<typeof import("../src/transport.js")>()),
   connectClient: async () => ({
     connected: true,
-    invoke: async () => {
+    invoke: async (request?: { className?: string }) => {
+      machine.invoked.push(request?.className ?? "");
       machine.duringCheck?.();
       if (machine.stateError) {
         throw machine.stateError;
@@ -75,6 +77,7 @@ vi.mock(import("../src/transport.js"), async (orig) => ({
         return false;
       }
     },
+    disconnect: async () => {},
     destroy: async () => {},
   }),
 }));
@@ -242,13 +245,13 @@ describe('a session is "expired" only when Telegram says so (7)', () => {
   it("a login finished on an old page does not replace a session saved meanwhile by another process", async () => {
     await openSetupPage({ emit: () => {}, fromModel: true });
     setSessionString("session-B");
-    expect(() =>
+    await expect(
       machine.page!.save(
         "session-C",
         { apiId: 1, apiHash: "0".repeat(32) },
         false
       )
-    ).toThrow(/Another login was saved in this profile/);
+    ).rejects.toThrow(/Another login was saved in this profile/);
     expect(loadConfig(() => {}).sessionString).toBe("session-B");
   });
 
@@ -267,13 +270,13 @@ describe('a session is "expired" only when Telegram says so (7)', () => {
       step: "login",
       sessionExpired: true,
     });
-    expect(() =>
+    await expect(
       machine.page!.save(
         "session-C",
         { apiId: 1, apiHash: "0".repeat(32) },
         false
       )
-    ).toThrow(/Another login was saved in this profile/);
+    ).rejects.toThrow(/Another login was saved in this profile/);
     expect(loadConfig(() => {}).sessionString).toBe("session-B");
   });
 
@@ -288,19 +291,43 @@ describe('a session is "expired" only when Telegram says so (7)', () => {
         sessionString: "session-B",
       })
     );
-    expect(() =>
+    await expect(
       machine.page!.save(
         "session-C",
         { apiId: 1, apiHash: "0".repeat(32) },
         false
       )
-    ).toThrow(/Another login was saved/);
+    ).rejects.toThrow(/Another login was saved/);
+  });
+
+  it("the login that was not saved is ended at Telegram", async () => {
+    await openSetupPage({ emit: () => {}, fromModel: true });
+    setSessionString("session-B");
+    machine.invoked = [];
+    await expect(
+      machine.page!.save(
+        "session-C",
+        { apiId: 1, apiHash: "0".repeat(32) },
+        false
+      )
+    ).rejects.toThrow(/it was ended at Telegram/);
+    expect(machine.invoked).toEqual(["auth.LogOut"]);
+  });
+
+  it("telegram_setup opens no page when the config folder takes no files", async () => {
+    process.env.TG_PROFILE = `setup-blocked-${n}`;
+    writeFileSync(configDir(), "");
+    machine.page = undefined;
+    const r = await runSetup();
+    expect(r.isError).toBe(true);
+    expect(r.structuredContent).toEqual({ code: "config_dir_unwritable" });
+    expect(machine.page).toBeUndefined();
   });
 
   it("a new login over an old one stays on the profile's test servers", async () => {
     saveConfig({ testServers: true });
     await openSetupPage({ emit: () => {}, fromModel: true });
-    machine.page!.save(
+    await machine.page!.save(
       "session-C",
       { apiId: 1, apiHash: "0".repeat(32) },
       false

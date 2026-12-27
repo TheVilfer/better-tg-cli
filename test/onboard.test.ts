@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { rpcCode } from "../src/auth.js";
 import type { LoginDriver } from "../src/auth.js";
+import { CliError } from "../src/errors.js";
 import { startOnboarding } from "../src/onboard.js";
 import type {
   ModeChoice,
@@ -734,6 +735,25 @@ describe(rpcCode, () => {
       ]) {
         expect(res.body).toContain(t);
       }
+    });
+  });
+});
+
+describe("a login that could not be saved", () => {
+  it("reports the stable code to the agent and the reason on the page", async () => {
+    const { events, post, until } = await start(undefined, {
+      save: async () => {
+        throw new CliError("Cannot write to /x", "config_dir_unwritable");
+      },
+    });
+    await post("invite", { invite: "t" });
+    await expect(until("error")).resolves.toMatchObject({
+      error: "Cannot write to /x",
+    });
+    expect(events).toContainEqual({
+      event: "error",
+      message: "Cannot write to /x",
+      code: "config_dir_unwritable",
     });
   });
 });
