@@ -5,6 +5,7 @@ import { fetchInviteCredentials } from "../broker.js";
 import { getSessionString, isConfigured, saveConfig } from "../config.js";
 import { promptHidden } from "../prompt.js";
 import { readTextArg } from "../text.js";
+import { assertConfigDirWritable } from "../writable.js";
 
 async function resolveLoginKey(value: string | true): Promise<string> {
   if (typeof value === "string") {
@@ -71,6 +72,7 @@ export const authCommand = new Command("auth")
       }
 
       try {
+        assertConfigDirWritable();
         let invite: { apiId: number; apiHash: string } | undefined;
         const keyOpt = opts.loginKey ?? opts.invite;
         if (keyOpt) {

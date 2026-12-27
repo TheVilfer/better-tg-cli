@@ -781,6 +781,11 @@ file says why.
   treated as an ended session, never a guess from another failure. A new login over an old one
   stays on the same (test) servers. teleproto reports a stop as `AUTH_USER_CANCEL`; the real cause
   is kept.
+- **Unwritable config folder** (`src/writable.ts`): an agent's sandbox may block it (`%APPDATA%\tg`
+  gives `EPERM` on Windows). Telegram creates the session before anything is saved, so a probe file
+  is written before every login attempt, the page's retry included. If saving fails anyway, the new
+  session is ended with `auth.logOut` (its key would be lost while the device list keeps it),
+  unless it did reach the store.
 - **Prompts** (`src/prompt.ts`) go to stderr, because stdout is the command's result; the input
   is muted only after the question is written.
 - **1Password** (`src/onepassword.ts`): `TG_OP_VAULT` wins over the config file, which is read

@@ -1,10 +1,11 @@
-import { TelegramClient } from "teleproto";
+import { Api, TelegramClient } from "teleproto";
 import { StringSession } from "teleproto/sessions/index.js";
 import { renderUnicodeCompact } from "uqr";
 
 import { clearApprovals } from "./approval.js";
 import { clientParams } from "./client-options.js";
 import {
+  freshSessionString,
   loadConfig,
   saveConfig,
   setCredentials,
@@ -12,8 +13,11 @@ import {
   setSessionString,
 } from "./config.js";
 import { clearDialogCache } from "./dialog-cache.js";
+import { CliError } from "./errors.js";
 import { prompt, promptHidden } from "./prompt.js";
+import { errorMessage } from "./text.js";
 import { connectClient } from "./transport.js";
+import { assertConfigDirWritable, explainUnwritable } from "./writable.js";
 
 async function askOwnCredentials(): Promise<{
   apiId: number;
@@ -106,11 +110,11 @@ export async function authenticate(
     });
   }
 
-  saveLogin(
-    (client.session as StringSession).save(),
-    { apiId, apiHash },
-    !!invite,
-    testServers
+  const session = (client.session as StringSession).save();
+  await saveOrRevoke(
+    session,
+    () => saveLogin(session, { apiId, apiHash }, !!invite, testServers),
+    () => client.invoke(new Api.auth.LogOut())
   );
 
   console.log("\nAuthentication successful! Session saved.");
@@ -141,6 +145,79 @@ export function saveLogin(
   clearDialogCache();
 }
 
+const REVOKE_TIMEOUT_MS = 20_000;
+
+/**
+ * Saves a finished login, or ends it at Telegram when that fails: its key exists only in this
+ * process, so it would stay in the account's device list with nobody able to use it. A session that
+ * did reach the store before the failure is kept. The error says what became of the login.
+ */
+export async function saveOrRevoke(
+  session: string,
+  save: () => void,
+  revoke: () => Promise<unknown>,
+  timeoutMs = REVOKE_TIMEOUT_MS
+): Promise<void> {
+  try {
+    save();
+  } catch (error) {
+    if (freshSessionString() === session) {
+      throw explainUnwritable(error);
+    }
+    const revoked = await settlesWithin(revoke, timeoutMs);
+    const cause = explainUnwritable(error);
+    const outcome = revoked
+      ? "The new login was not saved, so it was ended at Telegram."
+      : "The new login was not saved and could not be ended: remove it in Telegram → Settings → Devices.";
+    const message = `${errorMessage(cause)}\n${outcome}`;
+    throw cause instanceof CliError
+      ? new CliError(cause.summary, cause.code, cause.exitCode, {
+          hint: cause.hint,
+          text: message,
+        })
+      : new Error(message, { cause });
+  }
+}
+
+async function settlesWithin(
+  run: () => Promise<unknown>,
+  timeoutMs: number
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), timeoutMs);
+  });
+  try {
+    return await Promise.race([run().then(() => true), timeout]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Ends a login by its session string, over a connection of its own (the login's is closed). */
+export async function revokeSession(
+  session: string,
+  creds: { apiId: number; apiHash: string },
+  testServers = false
+): Promise<void> {
+  const client = await connectClient(
+    (t) =>
+      new TelegramClient(
+        new StringSession(session),
+        creds.apiId,
+        creds.apiHash,
+        clientParams(testServers, t)
+      )
+  );
+  try {
+    await client.invoke(new Api.auth.LogOut());
+  } finally {
+    await client.disconnect().catch(() => {});
+  }
+}
+
 export interface LoginUser {
   id: string;
   name: string;
@@ -169,6 +246,7 @@ export function rpcCode(err: Error): string {
 export function qrLoginDriver(testServers = false): LoginDriver {
   return {
     async login(creds, io) {
+      assertConfigDirWritable();
       const client = await connectClient(
         (t) =>
           new TelegramClient(

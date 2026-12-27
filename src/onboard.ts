@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { renderSVG } from "uqr";
 
 import type { LoginDriver, LoginUser } from "./auth.js";
+import { CliError } from "./errors.js";
 import { onboardPage } from "./onboard-page.js";
 import { errorMessage } from "./text.js";
 import type { WriteMode } from "./write-state.js";
@@ -60,7 +61,7 @@ export type OnboardEvent =
   | { event: "waiting_mode" }
   | { event: "mode"; mode: WriteMode; until?: string }
   | { event: "done"; user?: LoginUser; mode?: WriteMode }
-  | { event: "error"; message: string };
+  | { event: "error"; message: string; code?: string };
 
 /** A write mode picked on the page: how long it lasts, if it should end by itself. */
 export interface ModeChoice {
@@ -87,7 +88,7 @@ const MODE_WAIT_MS = 10 * 60_000;
 
 /**
  * - `redeemInvite`: Turns a login key into app credentials (the broker); called once per session
- * - `save`: Stores the finished login
+ * - `save`: Stores the finished login; a rejection shows its message on the page and offers a retry
  * - `applyMode`: Saves a write mode picked on the page (after the login, or alone with `modeOnly`). It decides whether the click is enough or the person still has to confirm in a dialog or terminal. Without it there is no mode step and `done` follows the login, as before.
  * - `modeOnly`: Skip the login and show only the mode step
  * - `defaultMode`: What the profile is set to right after the login, before (or without) a choice on the page
@@ -101,7 +102,7 @@ export interface OnboardOptions {
     session: string,
     creds: { apiId: number; apiHash: string },
     invite: boolean
-  ): void;
+  ): void | Promise<void>;
   emit(event: OnboardEvent): void;
   site?: string;
   port?: number;
@@ -286,7 +287,7 @@ export async function startOnboarding(
         },
         signal: abort.signal,
       });
-      options.save(result.session, creds, creds.invite);
+      await options.save(result.session, creds, creds.invite);
       set({ user: result.user, mode: options.defaultMode });
       let modeError: string | undefined;
       if (options.applyMode && options.defaultMode) {
@@ -314,7 +315,11 @@ export async function startOnboarding(
       }
       const message = errorMessage(error);
       set({ step: "error", error: message, qrSvg: undefined });
-      options.emit({ event: "error", message });
+      options.emit({
+        event: "error",
+        message,
+        ...(error instanceof CliError ? { code: error.code } : {}),
+      });
     } finally {
       running = false;
     }
