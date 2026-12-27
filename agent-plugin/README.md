@@ -29,8 +29,10 @@ hermes plugins enable better-tg-cli
   TUI or gateway). Hermes' YOLO mode does not answer it, and an unattended run (cron, no answer in
   5 minutes) is refused, nothing is sent. The model cannot approve on your behalf.
 - Writing without asking (`telegram write-access on`) can only be turned on by a person, in a
-  terminal prompt or an OS dialog, never through MCP. Login, logout and account transfer are not
-  exposed over MCP at all.
+  terminal prompt or an OS dialog, never through MCP.
+- The `telegram_setup` tool only opens the local login page in your browser: you log in and pick the
+  write mode there yourself, and the agent never sees the code, password or session. Logout and
+  account transfer are not exposed over MCP.
 - `TG_READ_ONLY=1` in your profile's environment turns every write off.
 - Commands with an audit log try to record the result in `audit.jsonl` in the active profile's
   folder. A write stopped for approval or with writes off ends before it, and not every write has
