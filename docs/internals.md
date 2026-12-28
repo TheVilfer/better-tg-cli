@@ -331,6 +331,17 @@ file says why.
 
 ## Configuration and secrets
 
+- **Encrypted profiles** (`src/encrypted-profile.ts`). A user-supplied Base64 key selects
+  AES-256-GCM for the two Telegram credentials only. The profile marker and file prevent
+  silent fallback if one disappears. The envelope contains the TGS1 header, a fresh
+  12-byte random IV, ciphertext and a 16-byte tag. Authenticated data binds the format,
+  profile prefix and file purpose. Updates lock the read-modify-replace operation and
+  rename a private encrypted temporary file. No plaintext temporary file is needed.
+  Logout erases the session field and retains the encrypted API hash if applicable.
+  The key never goes into config.json5. A shell with access to the key can still read
+  the session, so this backend never grants the protections of a native write guard.
+  When a failed save also prevents a read-back, the CLI attempts to revoke the new login.
+
 - **Config** (`src/config.ts`) is cached for 1 second. The stored secrets win over the file, and
   `writeEnabled` is never taken from the file: the write mode lives in the secret store
   (`src/write-store.ts`). Every command reads the session and `api_hash` with one strict store
