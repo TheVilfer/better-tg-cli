@@ -156,8 +156,11 @@ them. Never ask for the password and never pass it on a command line.
 
 - `edit <chat> <id> -` replaces the text. `delete <chat> <id,id>` deletes **for everyone** by
   default; `--just-me` only on the user's side (private chats and basic groups).
-- `react <chat> <id> 👍` (`me` is Saved Messages). `pin` is silent unless `--notify`;
-  `unpin <chat>` with no ID unpins **every** pinned message.
+- `react <chat> <id> 👍` sets one reaction. To set several, use `react <chat> <id> 👍 ❤️ 🔥`
+  or `react <chat> <id> 👍,❤️,🔥`. Each call replaces your full set of reactions on that message.
+  Use `--remove` to clear them all. With `--json`, `emojis` contains the list and `emoji` is the
+  first item when present. `pin` is silent
+  unless `--notify`; `unpin <chat>` with no ID unpins **every** pinned message.
 - `forward <from> <ids> <to>` (`--drop-author` hides the source).
 - `poll <chat> "Q" A B C` (`--multiple`, `--quiz --correct N`) and `vote <chat> <id> 2` count
   options from 1.

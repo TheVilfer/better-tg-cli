@@ -172,7 +172,7 @@ const DESCRIPTORS: Record<string, Descriptor> = {
   react: {
     verb: "React to a message",
     peers: CHAT,
-    labels: { ...MSG, emoji: "Reaction" },
+    labels: { ...MSG, emojis: "Reactions" },
   },
   click: {
     verb: "Press a bot button",
