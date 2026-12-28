@@ -18,7 +18,12 @@ import {
   loadConfig,
 } from "./config.js";
 import { ONBOARD_SITE, startOnboarding } from "./onboard.js";
-import type { ModeChoice, OnboardEvent, OnboardSession } from "./onboard.js";
+import type {
+  ModeChoice,
+  OnboardEvent,
+  OnboardOptions,
+  OnboardSession,
+} from "./onboard.js";
 import { applyModeChoice, savedMode } from "./write-mode.js";
 
 /**
@@ -82,6 +87,7 @@ function profileTestServers(): boolean {
  */
 export function openSetupPage(options: {
   emit(e: OnboardEvent): void;
+  onPageProgress?: OnboardOptions["onPageProgress"];
   modeOnly?: boolean;
   testDc?: boolean;
   broker?: string;
@@ -128,6 +134,7 @@ export function openSetupPage(options: {
       : (token) => fetchInviteCredentials(token, options.broker),
     save: options.modeOnly ? () => {} : save,
     emit: options.emit,
+    onPageProgress: options.onPageProgress,
     site: process.env.TG_ONBOARD_SITE || ONBOARD_SITE,
     currentMode: savedMode,
     ...(options.readOnly

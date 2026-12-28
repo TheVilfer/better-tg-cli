@@ -2,6 +2,7 @@ export { authCommand } from "./auth.js";
 export { logoutCommand } from "./logout.js";
 export { whoamiCommand } from "./whoami.js";
 export { checkCommand } from "./check.js";
+export { doctorCommand } from "./doctor.js";
 export { chatsCommand } from "./chats.js";
 export { readCommand, getCommand } from "./read.js";
 export { searchCommand } from "./search.js";

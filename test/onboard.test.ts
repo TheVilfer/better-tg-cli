@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { rpcCode } from "../src/auth.js";
 import type { LoginDriver } from "../src/auth.js";
+import { watchPage } from "../src/commands/onboard.js";
 import { CliError } from "../src/errors.js";
 import { startOnboarding } from "../src/onboard.js";
 import type {
@@ -132,6 +133,68 @@ async function start(
 }
 
 describe("telegram onboard server", () => {
+  it("counts a valid form request and a subsequent state poll exactly once", async () => {
+    const stages: string[] = [];
+    const { events, origin, state } = await start(
+      {},
+      { onPageProgress: (stage) => stages.push(stage) }
+    );
+    await call(origin);
+    await call(session!.url, { host: "evil.example" });
+    await state();
+    expect(stages).toEqual(["listener_ready"]);
+    await call(session!.url);
+    await call(`${session!.url}cb`);
+    expect(stages).toEqual(["listener_ready", "page_requested"]);
+    await state();
+    await state();
+    expect(stages).toEqual(["listener_ready", "page_requested", "page_active"]);
+    expect(events.map((e) => e.event)).toEqual(["url", "waiting_invite"]);
+  });
+
+  it("distinguishes no GET from a stalled page and stops hints after state", () => {
+    vi.useFakeTimers();
+    try {
+      const lines: string[] = [];
+      const page = watchPage(true, true, (line) => lines.push(line));
+      page.progress("listener_ready");
+      vi.advanceTimersByTime(60_000);
+      expect(lines).toHaveLength(2);
+      expect(JSON.parse(lines[1])).toMatchObject({
+        event: "page_wait",
+        stage: "listener_ready",
+      });
+      page.progress("page_requested");
+      vi.advanceTimersByTime(30_000);
+      expect(JSON.parse(lines[3])).toMatchObject({
+        event: "page_wait",
+        stage: "page_requested",
+      });
+      page.progress("page_active");
+      vi.advanceTimersByTime(60_000);
+      expect(lines).toHaveLength(5);
+      expect(lines.join("")).not.toContain("/s/");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cancels a pending hint on activity and keeps legacy JSON quiet", () => {
+    vi.useFakeTimers();
+    try {
+      const report = vi.fn();
+      const page = watchPage(false, false, report);
+      page.progress("listener_ready");
+      page.progress("page_requested");
+      page.progress("page_active");
+      watchPage(true, false, report).progress("listener_ready");
+      vi.advanceTimersByTime(60_000);
+      expect(report).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("answers only on 127.0.0.1 under the secret path, with the right Host and Origin", async () => {
     const { origin, post } = await start();
     const url = new URL(session!.url);
