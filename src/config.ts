@@ -2,6 +2,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { parseConfigText, stringifyConfig } from "./config-format.js";
+import {
+  hasEncryptedFile,
+  readEncryptedProfile,
+  updateEncryptedProfile,
+} from "./encrypted-profile.js";
+import type { ProfileSecrets } from "./encrypted-profile.js";
 import { configFile } from "./paths.js";
 import {
   isSecretKey,
@@ -23,6 +29,7 @@ export interface TgConfig {
   sessionString?: string;
   defaultFormat?: "plain" | "json" | "markdown";
   opVault?: string;
+  encryptedProfile?: boolean;
   credentialSource?: "own" | "invite";
   testServers?: boolean;
   transport?: "tcp" | "wss";
@@ -53,20 +60,29 @@ function readConfigFile(
   path: string,
   warn: (message: string) => void
 ): Partial<TgConfig> {
-  if (!existsSync(path)) {
-    return {};
-  }
   try {
     const raw = readFileSync(path, "utf-8");
     const parsed = parseConfigText(raw);
 
     if (!isPlainObject(parsed)) {
+      if (requiresSecureStorage() || encryptedProfileSelected()) {
+        throw new Error("Invalid profile configuration.");
+      }
       warn(`Config at ${path} must be an object, got ${typeof parsed}`);
       return {};
     }
 
     return parsed as Partial<TgConfig>;
   } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return {};
+    }
+    if (requiresSecureStorage() || encryptedProfileSelected()) {
+      throw new Error(
+        "Cannot read the profile configuration. Restore config.json5 or use a new TG_PROFILE.",
+        { cause: error }
+      );
+    }
     warn(
       `Failed to parse config at ${path}: ${error instanceof Error ? error.message : String(error)}`
     );
@@ -78,7 +94,12 @@ export function loadConfig(
   warn: (message: string) => void = console.warn
 ): TgConfig {
   const now = Date.now();
-  if (cachedConfig && now - cachedConfigTime < CONFIG_CACHE_TTL_MS) {
+  const cacheable = !requiresSecureStorage() && !encryptedProfileSelected();
+  if (
+    cacheable &&
+    cachedConfig &&
+    now - cachedConfigTime < CONFIG_CACHE_TTL_MS
+  ) {
     return cachedConfig;
   }
 
@@ -92,14 +113,67 @@ export function loadConfig(
   delete (config as Record<string, unknown>).writeEnabled;
   secretsInfo.set(config, resolveSecrets(config, fileConfig));
 
-  cachedConfig = config;
+  cachedConfig = cacheable ? config : null;
   cachedConfigTime = now;
 
-  return cachedConfig;
+  return config;
 }
 
 const CONFIG_SECRETS = ["apiHash", "sessionString"] as const;
 type SecretKey = (typeof CONFIG_SECRETS)[number];
+
+export function requiresSecureStorage(): boolean {
+  return process.env.TG_REQUIRE_SECURE_STORAGE === "1";
+}
+
+function encryptedProfileSelected(): boolean {
+  return process.env.TG_STORAGE_KEY !== undefined || hasEncryptedFile();
+}
+
+function useEncryptedProfile(fileConfig: Partial<TgConfig>): boolean {
+  const encrypted =
+    fileConfig.encryptedProfile === true || encryptedProfileSelected();
+  if (!encrypted && !requiresSecureStorage()) {
+    return false;
+  }
+  if (CONFIG_SECRETS.some((key) => fileConfig[key])) {
+    throw new Error(
+      "This profile contains plaintext credentials. Use a fresh TG_PROFILE for secure storage. Nothing has been migrated."
+    );
+  }
+  if (
+    encrypted &&
+    fileConfig.apiId &&
+    !fileConfig.encryptedProfile &&
+    !hasEncryptedFile()
+  ) {
+    throw new Error(
+      "This profile already uses another store. Choose a fresh TG_PROFILE for TG_STORAGE_KEY."
+    );
+  }
+  if (!encrypted && !isSecretStoreAvailable()) {
+    throw new Error(
+      "Secure storage is required. Unlock the secret store or configure TG_STORAGE_KEY for a new profile."
+    );
+  }
+  return encrypted;
+}
+
+function currentFileConfig() {
+  return readConfigFile(getGlobalConfigPath(), () => {});
+}
+
+export function inspectProfileStorage():
+  | "encrypted"
+  | "plaintext"
+  | "automatic" {
+  const file = currentFileConfig();
+  if (useEncryptedProfile(file)) {
+    readEncryptedProfile(!!file.encryptedProfile);
+    return "encrypted";
+  }
+  return CONFIG_SECRETS.some((key) => file[key]) ? "plaintext" : "automatic";
+}
 
 function resolveSecrets(
   config: TgConfig,
@@ -107,6 +181,17 @@ function resolveSecrets(
 ): SecretsInfo {
   const conflicts: string[] = [];
   const sources: SecretsInfo["sources"] = {};
+  if (useEncryptedProfile(fileConfig)) {
+    const values = readEncryptedProfile(!!fileConfig.encryptedProfile);
+    config.encryptedProfile = true;
+    for (const key of CONFIG_SECRETS) {
+      if (values[key]) {
+        config[key] = values[key];
+        sources[key] = "store";
+      }
+    }
+    return { conflicts, sources };
+  }
   const storeAvailable = isSecretStoreAvailable();
   const target = config as Record<string, unknown>;
   for (const key of CONFIG_SECRETS) {
@@ -165,10 +250,21 @@ export function saveConfig(config: Partial<TgConfig>): void {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
 
+  const existing = readConfigFile(path, console.warn);
+  const encrypted = useEncryptedProfile(existing);
+  const changes: ProfileSecrets = {};
   const fileData: Partial<TgConfig> = {};
   const removed = new Set<string>();
   for (const [key, value] of Object.entries(config)) {
-    if (value === undefined) {
+    if (encrypted && (key === "apiHash" || key === "sessionString")) {
+      if (value !== undefined && typeof value !== "string") {
+        throw new Error("Invalid profile credential.");
+      }
+      changes[key] = value;
+    } else if (value === undefined) {
+      if (key === "apiHash" && isSecretStoreAvailable()) {
+        secretDelete(key);
+      }
       removed.add(key);
     } else if (
       isSecretKey(key) &&
@@ -176,29 +272,37 @@ export function saveConfig(config: Partial<TgConfig>): void {
       typeof value === "string"
     ) {
       if (!secretSet(key, value)) {
+        if (requiresSecureStorage()) {
+          throw new Error(
+            "The secret store refused the write. No plaintext fallback is allowed."
+          );
+        }
         (fileData as Record<string, unknown>)[key] = value;
       }
     } else {
+      if (isSecretKey(key) && requiresSecureStorage()) {
+        throw new Error("Cannot save credentials without a secure store.");
+      }
       (fileData as Record<string, unknown>)[key] = value;
     }
   }
 
-  let existing: Partial<TgConfig> = {};
-  if (existsSync(path)) {
-    try {
-      const raw = readFileSync(path, "utf-8");
-      const parsed = parseConfigText(raw);
-      if (isPlainObject(parsed)) {
-        existing = parsed as Partial<TgConfig>;
+  if (encrypted) {
+    if (Object.keys(changes).length) {
+      updateEncryptedProfile(changes, !!existing.encryptedProfile);
+      if (
+        existing.encryptedProfile &&
+        !Object.keys(fileData).length &&
+        !removed.size
+      ) {
+        cachedConfig = null;
+        return;
       }
-    } catch (error) {
-      console.warn(
-        `Warning: Could not read existing config, will be overwritten: ${error instanceof Error ? error.message : String(error)}`
-      );
+      fileData.encryptedProfile = true;
+    } else {
+      readEncryptedProfile(!!existing.encryptedProfile);
     }
-  }
-
-  if (isSecretStoreAvailable()) {
+  } else if (isSecretStoreAvailable()) {
     for (const key of Object.keys(existing)) {
       if (isSecretKey(key) && key in config && !(key in fileData)) {
         delete (existing as Record<string, unknown>)[key];
@@ -237,9 +341,6 @@ export function isConfigured(config: TgConfig = loadConfig(() => {})): boolean {
 
 /** Save only the api_id of the broker's app; drop any stored api_hash. */
 export function setInviteCredentials(apiId: number): void {
-  if (isSecretStoreAvailable()) {
-    secretDelete("apiHash");
-  }
   saveConfig({ apiId, credentialSource: "invite", apiHash: undefined });
 }
 
@@ -274,6 +375,10 @@ export function getSessionString(): string | undefined {
  */
 export function freshSessionString(): string | undefined {
   cachedConfig = null;
+  const file = currentFileConfig();
+  if (useEncryptedProfile(file)) {
+    return readEncryptedProfile(!!file.encryptedProfile).sessionString;
+  }
   if (isSecretStoreAvailable()) {
     const stored = secretGet("sessionString", true);
     if (stored) {
@@ -284,6 +389,10 @@ export function freshSessionString(): string | undefined {
 }
 
 export function clearSessionString(): void {
+  if (useEncryptedProfile(currentFileConfig())) {
+    saveConfig({ sessionString: undefined });
+    return;
+  }
   secretDelete("sessionString");
 
   const path = getGlobalConfigPath();

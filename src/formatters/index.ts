@@ -1,7 +1,3 @@
-export * from "./json.js";
-export * from "./plain.js";
-export * from "./markdown.js";
-
 export type OutputFormat = "plain" | "json" | "markdown";
 
 export function getOutputFormat(options: {

@@ -26,6 +26,9 @@ import { transportSetting } from "../transport.js";
 import { VERSION } from "../version.js";
 
 function sessionStorageLabel(config: TgConfig): string {
+  if (config.encryptedProfile) {
+    return "session.enc (AES-256-GCM)";
+  }
   if (secretSource("sessionString", config) === "file") {
     return "config.json5 (plaintext file, used as is; it is not moved into the secret store)";
   }
@@ -107,6 +110,9 @@ export const checkCommand = new Command("check")
     const write = writeStatus();
     const base = {
       ...write,
+      ...(config.encryptedProfile
+        ? { sessionStore: sessionStorageLabel(config) }
+        : {}),
       profile: profile() || null,
       transport: transportLabel(config),
       testServers: !!config.testServers,

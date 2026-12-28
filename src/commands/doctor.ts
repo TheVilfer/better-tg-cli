@@ -3,9 +3,12 @@ import { createServer, get } from "node:http";
 
 import { Command } from "commander";
 
+import { inspectProfileStorage, requiresSecureStorage } from "../config.js";
 import { isMock } from "../paths.js";
+import { isSecretStoreAvailable } from "../secrets.js";
 import { setupExitCode } from "../setup-contract-check.js";
 import type { Problem, SetupResult } from "../setup-contract.js";
+import { getSecretBackendLabel } from "../status.js";
 import { VERSION } from "../version.js";
 import { assertConfigDirWritable, CONFIG_DIR_UNWRITABLE } from "../writable.js";
 
@@ -46,7 +49,50 @@ async function localHttp(): Promise<boolean> {
   }
 }
 
-export async function diagnoseSetup(dir?: string, probe = localHttp) {
+function sessionStorage(probeStore: boolean, problems: Problem[]) {
+  if (isMock()) {
+    return { type: "mock", secure: null, available: null };
+  }
+  try {
+    const mode = inspectProfileStorage();
+    if (mode === "encrypted") {
+      return { type: "session.enc", secure: true, available: true };
+    }
+    if (mode === "automatic" && !probeStore && !requiresSecureStorage()) {
+      return { type: "automatic", secure: null, available: null };
+    }
+    if (mode === "automatic" && isSecretStoreAvailable()) {
+      return { type: getSecretBackendLabel(), secure: true, available: true };
+    }
+    problems.push({
+      id: "plaintext_storage",
+      severity: "warning",
+      message: "Credentials can be stored in plaintext in this profile.",
+      fix: {
+        human:
+          "Use a fresh profile with TG_STORAGE_KEY or a working secret store before login.",
+      },
+    });
+    return { type: "config.json5", secure: false, available: false };
+  } catch {
+    problems.push({
+      id: "secure_storage_unavailable",
+      severity: "error",
+      message: "The profile cannot use its requested credential storage.",
+      fix: {
+        human:
+          "Check the profile, original TG_STORAGE_KEY and secret store. Use a fresh TG_PROFILE if existing credentials are plaintext.",
+      },
+    });
+    return { type: "unavailable", secure: false, available: false };
+  }
+}
+
+export async function diagnoseSetup(
+  dir?: string,
+  probe = localHttp,
+  probeStore = false
+) {
   const problems: Problem[] = [];
   let profileWritable = true;
   try {
@@ -81,6 +127,8 @@ export async function diagnoseSetup(dir?: string, probe = localHttp) {
     arch: process.arch,
     mock: isMock(),
     profileWritable,
+    sessionStorage: sessionStorage(probeStore, problems),
+    requireSecureStorage: requiresSecureStorage(),
     loopback,
     browserReachability: "unknown",
     profilePersistence: "unknown",
@@ -88,7 +136,7 @@ export async function diagnoseSetup(dir?: string, probe = localHttp) {
   };
   return {
     schema: 1,
-    ok: profileWritable,
+    ok: !problems.some((problem) => problem.severity === "error"),
     problems,
     data,
   } satisfies SetupResult;
@@ -99,8 +147,16 @@ export const doctorCommand = new Command("doctor")
     "Check local setup before login (temporary profile file and loopback HTTP, no Telegram connection)"
   )
   .option("--json", "Print a schema 1 setup result")
-  .action(async (options: { json?: boolean }) => {
-    const result = await diagnoseSetup();
+  .option(
+    "--probe-store",
+    "Check system store availability (may invoke external tools)"
+  )
+  .action(async (options: { json?: boolean; probeStore?: boolean }) => {
+    const result = await diagnoseSetup(
+      undefined,
+      undefined,
+      options.probeStore
+    );
     if (options.json) {
       console.log(JSON.stringify(result));
     } else {
@@ -111,6 +167,9 @@ export const doctorCommand = new Command("doctor")
       );
       console.log(
         `Profile write test: ${profileWritable ? "passed" : "failed"}`
+      );
+      console.log(
+        `Session storage: ${result.data.sessionStorage.type}${result.data.sessionStorage.type === "automatic" ? " (use --probe-store to check)" : ""}`
       );
       console.log(`Local HTTP self-test: ${loopback ? "passed" : "failed"}`);
       console.log(

@@ -12,10 +12,18 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const stored = vi.hoisted(() => ({ session: undefined as string | undefined }));
+const stored = vi.hoisted(() => ({
+  failRead: false,
+  session: undefined as string | undefined,
+}));
 vi.mock(import("../src/config.js"), async (orig) => ({
   ...(await orig<typeof import("../src/config.js")>()),
-  freshSessionString: () => stored.session,
+  freshSessionString: () => {
+    if (stored.failRead) {
+      throw new Error("unreadable");
+    }
+    return stored.session;
+  },
 }));
 
 import { qrLoginDriver, saveOrRevoke } from "../src/auth.js";
@@ -40,6 +48,7 @@ const refused = (path: string, code = "EPERM") =>
 let root: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "tg-writable-"));
+  stored.failRead = false;
   stored.session = undefined;
 });
 afterEach(() => {
@@ -145,6 +154,15 @@ describe("a login that could not be saved is ended", () => {
     await expect(
       saveOrRevoke("S", failing, () => new Promise(() => {}), 10)
     ).rejects.toThrow(devices);
+  });
+
+  it("ends the login when storage also fails during read-back", async () => {
+    stored.failRead = true;
+    const revoke = vi.fn<() => Promise<unknown>>(async () => {});
+    await expect(saveOrRevoke("S", failing, revoke)).rejects.toMatchObject({
+      code: CONFIG_DIR_UNWRITABLE,
+    });
+    expect(revoke).toHaveBeenCalledOnce();
   });
 
   it("keeps a session that reached the store before the failure", async () => {
