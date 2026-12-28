@@ -161,7 +161,11 @@ export async function saveOrRevoke(
   try {
     save();
   } catch (error) {
-    if (freshSessionString() === session) {
+    let saved = false;
+    try {
+      saved = freshSessionString() === session;
+    } catch {}
+    if (saved) {
       throw explainUnwritable(error);
     }
     const revoked = await settlesWithin(revoke, timeoutMs);

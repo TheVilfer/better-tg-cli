@@ -238,6 +238,32 @@ edit files. On Linux, `write-access on` is confirmed at a terminal prompt. On Wi
 `%APPDATA%\tg\secrets.dpapi`, encrypted with DPAPI for your Windows user (only you on this machine
 can decrypt it), and `write-access on` asks in a Yes/No window when there's no terminal.
 
+### Encrypted login on a headless computer
+
+For a fresh profile on a machine without a keyring, configure these variables in the
+private environment used by the CLI. Keep them consistent across invocations.
+
+- Set `TG_PROFILE` to a new name, for example `cloud`.
+- Set `TG_STORAGE_KEY` to 32 random bytes encoded in standard padded Base64. Generate
+  it once in a trusted private terminal with `openssl rand -base64 32`. Save it separately
+  in a secret manager. Never paste the key into chat, command arguments or the repository.
+- Set `TG_REQUIRE_SECURE_STORAGE=1` to refuse plaintext Telegram credentials, including
+  fallback after a failed keyring write. This flag also works without `TG_STORAGE_KEY`
+  when a supported secret store is available.
+
+Run `telegram doctor --json --probe-store`. For an encrypted profile, look for
+`data.sessionStorage.type` equal to `session.enc` and `secure` equal to `true`.
+Only continue to login if you have a private input channel. The CLI keeps the session
+and your own API hash in `session.enc` using AES-256-GCM. It leaves existing profiles
+untouched and refuses to import plaintext credentials. Keep the key for subsequent
+runs, including logout. If lost, revoke the session in Telegram **Settings → Devices**
+and use a fresh profile. Older builds do not understand this format.
+
+Encryption protects a copy of the file when the key is kept separately. A process
+that can read the environment can use the key. An agent with shell access may have
+that ability. The write mode, approval keys, MCP tokens, plugin credentials, audit
+logs and caches retain their existing storage policies.
+
 ## Usage
 
 ```bash

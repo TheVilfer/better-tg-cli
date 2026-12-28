@@ -43,6 +43,12 @@ Use whatever tools the client exposes: MCP tools when they are there, the CLI ot
 `Not configured`, `Not authenticated`, `session_expired` or exit 5 mean the user has to log in.
 
 On an agent VM with shell access, run `telegram doctor --json` first when available.
+If `doctor --help` lists `--probe-store`, use `telegram doctor --json --probe-store`
+before a new cloud login. Stop on plaintext or unavailable credential storage. Ask the
+user to configure a fresh profile with a supported store or a private `TG_STORAGE_KEY`
+and `TG_REQUIRE_SECURE_STORAGE=1`. Never request, print or inspect the key. Keep the same
+profile and key on later runs. File encryption alone cannot guarantee private input or
+protect against processes that can read the key.
 Check `data.profileWritable` and `data.loopback`, even on exit 0. A successful self-test only
 covers the CLI process. A separate browser may still be isolated. Check for an existing session
 with `telegram check --json`. Keep the same OS user, profile and persistent home across calls.

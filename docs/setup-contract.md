@@ -13,7 +13,19 @@ for `telegram doctor --json`.
 ## Local setup diagnostics
 
 Doctor creates the profile folder if needed, writes and removes an empty probe, and requests a
-temporary listener bound to 127.0.0.1. It does not read credentials or contact Telegram.
+temporary listener bound to 127.0.0.1. It inspects the profile locally without contacting
+Telegram. If the profile uses session.enc, it checks that the key can open the file.
+The report omits keys, credentials and paths.
+
+`data.sessionStorage` contains `type`, `available` and `secure`. For automatic selection the
+two flags are null until `--probe-store` or `TG_REQUIRE_SECURE_STORAGE=1` requests a provider
+check. That check can invoke external tools. Availability describes the configured
+credential backend, without testing a real secret write. A plaintext copy in the profile
+or a missing provider when probed yields `plaintext_storage` and false for both flags.
+`data.requireSecureStorage` reports the explicit strict flag. A strict storage failure,
+an invalid encryption key or an unreadable encrypted file yields
+`secure_storage_unavailable` and exit 2. Encryption is mandatory whenever the key or
+encrypted profile is present, even if the explicit strict flag is off.
 `data` contains version, platform, arch, mock, stdinIsTTY, profileWritable and loopback.
 browserReachability and profilePersistence are always "unknown" until independently verified.
 A failed profile probe is an error (exit 2). A failed loopback test alone is a warning (exit 0)

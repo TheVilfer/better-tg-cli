@@ -1,7 +1,7 @@
 #!/bin/sh
 {
 
-VERSION='0.43.0'
+VERSION='0.44.0'
 REPO='TheVilfer/better-tg-cli'
 
 TAG="v$VERSION"
