@@ -1,15 +1,15 @@
 # Privacy
 
 Better-TG-CLI is a local program. It collects no analytics, and apart from the optional login service
-there are no servers of ours in the path. Nobody but you sees your messages or your session.
+there are no servers of ours in the path. Anyone with access to your host and credentials may use your session.
 
 ## Network connections
 
-| To                                                                                   | When                                                                                      | What is sent                                                                     |
-| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Telegram (MTProto data centers)                                                      | Every command                                                                             | Everything a Telegram client sends, directly to Telegram                         |
-| `registry.npmjs.org`                                                                 | Once a day, only when run in a terminal (never for agents or pipes)                       | A request for the latest version number. Turn it off with `TG_NO_UPDATE_CHECK=1` |
-| The login service (`tg-cli-broker…workers.dev`, same service as `better-tg-cli.com`) | Only when you log in with a login key (`telegram auth --login-key` or `telegram onboard`) | Your login key, once, to receive the app's API keys                              |
+| To                                                                                   | When                                                                                                                        | What is sent                                                                     |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Telegram (MTProto data centers)                                                      | Every command                                                                                                               | Everything a Telegram client sends, directly to Telegram                         |
+| `registry.npmjs.org`                                                                 | Once a day, only when run in a terminal (never for agents or pipes)                                                         | A request for the latest version number. Turn it off with `TG_NO_UPDATE_CHECK=1` |
+| The login service (`tg-cli-broker…workers.dev`, same service as `better-tg-cli.com`) | Only when you log in with a login key (`telegram auth --login-key` or `telegram onboard` or `telegram auth --pair-approve`) | Your login key, once, to receive the app's API keys                              |
 
 The login service stores login keys by their SHA-256 hash with a use counter and never stores the
 keys themselves. Its request logging is off. It never sees your phone number, login code, session or
@@ -20,6 +20,10 @@ lowercased, next to that key, with the page language (English, Spanish or Russia
 come in that language. The email is used only to notify you about important updates or
 revoked keys. It is never shared or used for marketing. Ask in a GitHub issue to have it deleted.
 The page checks for bots with Cloudflare Turnstile.
+
+## Cloud pairing
+
+When you choose [cloud pairing](docs/cloud-pairing.md), you transfer a public request and an encrypted reply through a channel you select. The request reveals the profile name and expiry. The reply carries a new Telegram session encrypted for that cloud profile. The destination keeps a pending encrypted private key in `pairing.jwe` until completion or cancellation and stores the login in `session.enc`. Delete exchange files separately. The login service does not handle these files.
 
 ## Data on your machine
 

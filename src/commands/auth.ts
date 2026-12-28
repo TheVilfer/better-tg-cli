@@ -6,6 +6,8 @@ import { getSessionString, isConfigured, saveConfig } from "../config.js";
 import { promptHidden } from "../prompt.js";
 import { readTextArg } from "../text.js";
 import { assertConfigDirWritable } from "../writable.js";
+import { runPairing } from "./pair.js";
+import type { PairOptions } from "./pair.js";
 
 async function resolveLoginKey(value: string | true): Promise<string> {
   if (typeof value === "string") {
@@ -40,15 +42,45 @@ export const authCommand = new Command("auth")
     "--test-dc",
     "Log in on Telegram's test servers (for development; use with TG_PROFILE)"
   )
+  .option(
+    "--pair-request <file>",
+    "Create a public pairing request on a fresh encrypted cloud profile"
+  )
+  .option(
+    "--pair-approve <file>",
+    "Approve a new login for your cloud profile in a private terminal"
+  )
+  .option(
+    "--pair-finish <file>",
+    "Save the encrypted reply in the requesting profile"
+  )
+  .option(
+    "--pair-code <fingerprint>",
+    "Expected reply fingerprint for --pair-finish"
+  )
+  .option("--pair-cancel", "Discard a pending pairing request")
   .action(
-    async (opts: {
-      loginKey?: string | true;
-      invite?: string | true;
-      broker?: string;
-      opVault?: string;
-      testDc?: boolean;
-      qr?: boolean;
-    }) => {
+    async (
+      opts: PairOptions & {
+        loginKey?: string | true;
+        invite?: string | true;
+        broker?: string;
+        opVault?: string;
+        testDc?: boolean;
+        qr?: boolean;
+      }
+    ) => {
+      try {
+        if (await runPairing(opts)) {
+          return;
+        }
+      } catch (error) {
+        console.error(
+          "Pairing failed:",
+          error instanceof Error ? error.message : "Unexpected error"
+        );
+        process.exit(1);
+      }
       if (opts.opVault) {
         saveConfig({ opVault: opts.opVault });
         console.log(`1Password vault set to: ${opts.opVault}`);

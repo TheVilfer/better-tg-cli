@@ -264,6 +264,12 @@ that can read the environment can use the key. An agent with shell access may ha
 that ability. The write mode, approval keys, MCP tokens, plugin credentials, audit
 logs and caches retain their existing storage policies.
 
+### Pairing without localhost
+
+When a cloud browser cannot reach the CLI, [pair a fresh cloud profile](docs/cloud-pairing.md)
+from your own private terminal with `telegram auth --pair-request`, `--pair-approve` and
+`--pair-finish`. Only use a cloud host you trust with full Telegram account access.
+
 ## Usage
 
 ```bash
