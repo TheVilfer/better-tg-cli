@@ -13,6 +13,7 @@ const CURATED_COMMANDS = new Set([
   "onboard",
   "logout",
   "check",
+  "doctor",
   "whoami",
   "chats",
   "read",
