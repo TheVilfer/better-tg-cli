@@ -3259,15 +3259,25 @@ export async function reactToMessage(
   client: TelegramClient,
   chatIdentifier: string,
   msgId: number,
-  emoji: string | undefined,
+  emoji: string | string[] | undefined,
   options: { big?: boolean; remove?: boolean } = {}
-): Promise<{ chatTitle: string; emoji?: string; removed: boolean }> {
+): Promise<{
+  chatTitle: string;
+  emoji?: string;
+  emojis: string[];
+  removed: boolean;
+}> {
   const entity = await resolveChat(client, chatIdentifier);
   const chatTitle = getChatTitle(entity);
   const peer = await client.getInputEntity(entity);
+  const emojis = (
+    Array.isArray(emoji) ? emoji : emoji === undefined ? [] : [emoji]
+  ).filter((value): value is string => value.trim().length > 0);
 
-  const removed = options.remove === true || !emoji;
-  const reaction = removed ? [] : [new Api.ReactionEmoji({ emoticon: emoji! })];
+  const removed = options.remove === true || emojis.length === 0;
+  const reaction = removed
+    ? []
+    : emojis.map((value) => new Api.ReactionEmoji({ emoticon: value }));
 
   await client.invoke(
     new Api.messages.SendReaction({
@@ -3279,7 +3289,12 @@ export async function reactToMessage(
     })
   );
 
-  return { chatTitle, emoji: removed ? undefined : emoji, removed };
+  return {
+    chatTitle,
+    emoji: removed ? undefined : emojis[0],
+    emojis: removed ? [] : emojis,
+    removed,
+  };
 }
 
 export async function forwardMessages(
