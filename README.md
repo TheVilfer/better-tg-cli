@@ -194,6 +194,15 @@ npx skills add TheVilfer/better-tg-cli -g -a claude-code -a codex -y
 
 ## Log in
 
+**On an agent VM**, run `telegram doctor --json` to test profile writes and local HTTP.
+The profile directory may be created. Even if both tests pass, your browser may have a separate
+localhost. Run `telegram onboard --diagnostics` to see whether the page is requested and starts
+polling. If the browser cannot reach it, cancel and run `telegram auth` or
+`telegram auth --login-key` yourself in a private terminal on that VM. Add `--qr` to scan
+instead of entering a code. If neither private channel exists, stop. Keep the login URL,
+QR and credentials out of chat. Verify `telegram check --json` from the next agent invocation
+under the same OS user and profile.
+
 **Through your agent** (easiest): ask it to set up Telegram, or run `telegram onboard` yourself. It
 opens a page on 127.0.0.1 where you get a login key from [better-tg-cli.com](https://better-tg-cli.com)
 (it comes back to the page by itself) or enter your own keys, scan a QR code and type your 2FA

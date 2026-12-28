@@ -4,11 +4,26 @@ Agents set Better-TG-CLI up by running commands and reading what they print. Thi
 one shape in which setup commands report problems and say how to fix them, so an agent can act on
 the output without parsing prose. The types live in [`src/setup-contract.ts`](../src/setup-contract.ts)
 (types only). The rules below are checked by
-[`test/setup-contract-check.ts`](../test/setup-contract-check.ts), which every example on this
-page passes; the first CLI command that emits the contract moves the checker into `src/`.
+[`src/setup-contract-check.ts`](../src/setup-contract-check.ts), which every example on this
+page passes.
 
-**Status.** Emitted by `install.sh` (see [`docs/install.md`](install.md)). `doctor`, `connect` and
-the managed update come in later PRs of the agent-compatibility plan (#137).
+**Status.** Emitted by `install.sh` (see [`docs/install.md`](install.md)). The CLI also emits it
+for `telegram doctor --json`.
+
+## Local setup diagnostics
+
+Doctor creates the profile folder if needed, writes and removes an empty probe, and requests a
+temporary listener bound to 127.0.0.1. It does not read credentials or contact Telegram.
+`data` contains version, platform, arch, mock, stdinIsTTY, profileWritable and loopback.
+browserReachability and profilePersistence are always "unknown" until independently verified.
+A failed profile probe is an error (exit 2). A failed loopback test alone is a warning (exit 0)
+because a private terminal on that host can still support login. A TTY does not prove privacy.
+
+`onboard --diagnostics` emits additional JSON lines on stderr. The events are listener_ready
+(bound), page_requested (first valid GET for the form or callback), page_active (first subsequent
+state poll), and page_wait (stage and message after 30 seconds without progress). A poll does
+not prove a user is present. The diagnostics omit the secret URL. The normal stdout still
+contains it and must stay private.
 
 ## What does not change
 
@@ -118,7 +133,7 @@ closed: a new field there still needs a new schema number.
 
 - `run` is the argv **after** the `telegram` binary, never a shell string and never the binary
   itself. The agent runs it with the same `telegram` that printed the result.
-- `run` must match an entry of `RUN_ALLOWLIST` in `test/setup-contract-check.ts`: the exact subcommand,
+- `run` must match an entry of `RUN_ALLOWLIST` in `src/setup-contract-check.ts`: the exact subcommand,
   then only the flags that entry allows, no positional arguments, values made of plain
   characters. Anything else is invalid, whoever produced it.
 - `profile` is the `TG_PROFILE` to run it under, or `null` for the default profile. It is always

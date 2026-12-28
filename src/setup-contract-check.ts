@@ -1,8 +1,4 @@
-import type {
-  Problem,
-  SetupExitCode,
-  SetupResult,
-} from "../src/setup-contract.js";
+import type { Problem, SetupExitCode, SetupResult } from "./setup-contract.js";
 
 export const SETUP_SCHEMA = 1;
 export const SETUP_EXIT = {

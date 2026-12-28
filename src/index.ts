@@ -14,6 +14,7 @@ import {
   logoutCommand,
   whoamiCommand,
   checkCommand,
+  doctorCommand,
   chatsCommand,
   readCommand,
   getCommand,
@@ -144,6 +145,7 @@ program.addCommand(authCommand);
 program.addCommand(onboardCommand);
 program.addCommand(logoutCommand);
 program.addCommand(checkCommand);
+program.addCommand(doctorCommand);
 program.addCommand(whoamiCommand);
 
 program.addCommand(chatsCommand);

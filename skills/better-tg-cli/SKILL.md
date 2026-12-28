@@ -12,7 +12,7 @@ description: Reads, searches and sends Telegram messages on the user's own accou
 - **MCP tools:** pick by action. `telegram_help {"grep":"thread"}` finds flags,
   `telegram_read {"args":["inbox","-n","10"]}` reads, `telegram_write {"args":[…],"stdin":"…"}`
   changes the account or saves files (`download`, `sync`). `telegram_setup {}` when not logged in
-  or writes are off: give the user its link, wait for them.
+  or writes are off: check [browser access](setup.md#log-in) first.
 - **No `telegram_write`** (a `--read-only` server): writes are off there; don't work around it.
 - **No MCP:** `telegram <command>` in the shell; if missing, see [setup.md](setup.md).
 

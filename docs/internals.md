@@ -878,6 +878,9 @@ file says why.
   refusal is the one that level gives; checks seen in different versions or configurations never
   add up. A derived cell drops the live entries of the cell it is derived from (they show that
   cell, not our approval or refusal).
-- The setup contract (`src/setup-contract.ts`, `docs/setup-contract.md`) is types only so far: no
-  command emits it, existing output never changes to it, and the `fix.run` allowlist and checker
-  live in `test/setup-contract-check.ts` until the first emitting command moves them.
+- The setup contract (`src/setup-contract.ts`, `docs/setup-contract.md`) is emitted by doctor.
+  The checker and fix allowlist live in `src/setup-contract-check.ts`. Doctor stays CLI-only
+  because it writes a probe file and opens a temporary listener. It skips the update check.
+- Onboarding progress is separate from authentication events. Only a form GET with the expected
+  Host and secret path followed by a state poll counts as page activity. A local HTTP self-test
+  cannot establish connectivity from a browser in another sandbox.
