@@ -96,6 +96,9 @@ const MODE_WAIT_MS = 10 * 60_000;
  * - `modeWaitMs`: How long the mode step waits for a choice (tests); 10 minutes by default
  */
 export interface OnboardOptions {
+  onPageProgress?(
+    stage: "listener_ready" | "page_requested" | "page_active"
+  ): void;
   driver: LoginDriver;
   redeemInvite(token: string): Promise<{ apiId: number; apiHash: string }>;
   save(
@@ -325,6 +328,8 @@ export async function startOnboarding(
     }
   }
 
+  let pageRequested = false;
+  let pageActive = false;
   let origin = "";
   const base = `/s/${secret}/`;
 
@@ -342,6 +347,10 @@ export async function startOnboarding(
     const route = path.slice(base.length);
 
     if (req.method === "GET" && (route === "" || route === "cb")) {
+      if (!pageRequested) {
+        pageRequested = true;
+        options.onPageProgress?.("page_requested");
+      }
       const { html, csp } = onboardPage({
         site: options.site ?? ONBOARD_SITE,
         returnTo: `${origin}${base}cb`,
@@ -358,6 +367,10 @@ export async function startOnboarding(
       return;
     }
     if (req.method === "GET" && route === "state") {
+      if (pageRequested && !pageActive) {
+        pageActive = true;
+        options.onPageProgress?.("page_active");
+      }
       return json(res, 200, state);
     }
     if (req.method !== "POST") {
@@ -491,6 +504,7 @@ export async function startOnboarding(
   const { port } = server.address() as AddressInfo;
   origin = `http://127.0.0.1:${port}`;
   const url = `${origin}${base}`;
+  options.onPageProgress?.("listener_ready");
   options.emit({ event: "url", url });
   if (options.modeOnly) {
     askMode();

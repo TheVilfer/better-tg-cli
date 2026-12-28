@@ -226,7 +226,7 @@ describe("telegram_setup gives an MCP-only user a way in (5.1)", () => {
       url: "http://127.0.0.1:1/1",
     });
     expect(r.content[0].text).toMatch(
-      /Give the user this link.*http:\/\/127\.0\.0\.1:1\/1/
+      /Do not paste this link into chat.*http:\/\/127\.0\.0\.1:1\/1/
     );
     expect(r.content[0].text).toMatch(
       /never fill in the page or pick a mode for them/

@@ -173,6 +173,7 @@ export const WRITE_SUBCOMMANDS = new Set([
 /** Never over MCP: interactive logins, irreversible or self-updating commands, writes into other
  * agents' config (skill), the server itself and help-all (served by telegram_help). */
 export const NEVER_COMMANDS = new Set([
+  "doctor",
   "auth",
   "logout",
   "transfer-owner",
@@ -661,7 +662,7 @@ export function manageRequest(
 }
 
 const SETUP_BY_USER =
-  "Call telegram_setup: it opens a page on this computer for the user (log in, and choose what you may do) and returns its link to pass on. " +
+  "Call telegram_setup only if the user can open a private browser on the MCP server machine. " +
   "Or ask the user to run `telegram onboard` in a terminal on this computer (Terminal on macOS, PowerShell on Windows).";
 export const WRITE_ACCESS_REFUSAL =
   "Write access is changed by the user, not over MCP. Call telegram_setup: if the user is logged in, it returns a page where they choose " +
@@ -841,7 +842,7 @@ const TOOL_DEFS = [
     title: "Set up Telegram (for the user)",
     description:
       'For "Not configured", "Session expired" or "Write access is disabled": opens a page on this computer where the USER logs in to Telegram ' +
-      "(QR code, 2FA password) and chooses what you may do (read-only, ask before each write, or write freely). Returns the page link: give it to the user " +
+      "(QR code, 2FA password) and chooses what you may do (read-only, ask before each write, or write freely). Use only with a private browser on the server machine " +
       "and wait for them. You never see their code or password, and you never choose the mode for them. Calling it again returns the same page while it is open.",
     inputSchema: { type: "object", properties: {} },
     annotations: {
@@ -1814,7 +1815,7 @@ export async function handleMessage(
           version: VERSION,
         },
         instructions:
-          "Telegram on the user's own account. If it is not set up, not logged in, or writes are off, call telegram_setup and give the user the page it returns. " +
+          "Telegram on the user's own account. If it is not set up, not logged in, or writes are off, call telegram_setup only if the user can access a private browser on this server. Keep the setup URL out of chat. " +
           'Reads are free; writes need the user to enable write access, and in mode "ask" ' +
           "each write needs the user's yes to that exact action (never approve for them). " +
           "Prefer IDs from chats/inbox output. Use telegram_help to look up flags. " +
@@ -1935,7 +1936,7 @@ function setupResult(
         ]
       : []),
     ...(extra.reused ? ["The setup page is still open."] : []),
-    `Give the user this link and ask them to open it in a browser on this computer: ${url}`,
+    `Open only in a private user browser on the server machine. Do not paste this link into chat. If the browser is isolated, stop and ask the user to finish setup in a private terminal on this machine. ${url}`,
     step === "login" && extra.readOnly
       ? "There they log in to Telegram (a QR code they scan in the Telegram app, then their 2FA password if they have one). " +
         "This server is read-only (--read-only), so no write mode is set or offered there. The page stays open 15 minutes."
@@ -1944,7 +1945,7 @@ function setupResult(
           "read-only, ask before each write, or write freely (anything but read-only they confirm in a system dialog). The page stays open 15 minutes."
         : "They are logged in, but writes are off. There they choose what you may do: read-only, ask before each write, or write freely " +
           "(the computer then asks them to confirm in a system dialog). The page waits 10 minutes and changes nothing if nobody picks.",
-    'You never see their code or password; never fill in the page or pick a mode for them. Nothing tells you when they finish: wait for the user\'s message, then check with telegram_read ["whoami"] and telegram_read ["write-access"].',
+    'You never see their code or password; never fill in the page or pick a mode for them. Nothing tells you when they finish: wait for the user\'s message, then check with telegram_read ["check"] and telegram_read ["write-access"].',
   ];
   return {
     content: [{ type: "text", text: lines.join("\n") }],

@@ -13,10 +13,8 @@ import { delimiter, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { EXIT_NEEDS_APPROVAL } from "../src/approval.js";
+import { diagnoseSetup } from "../src/commands/doctor.js";
 import { EXIT } from "../src/errors.js";
-import type { SetupResult } from "../src/setup-contract.js";
-import { cliArgs } from "./cli.js";
-import { useSpawnTimeout } from "./helpers/spawn-timeout.js";
 import {
   RUN_ALLOWLIST,
   SETUP_EXIT,
@@ -27,7 +25,10 @@ import {
   setupEventErrors,
   setupExitCode,
   setupResultErrors,
-} from "./setup-contract-check.js";
+} from "../src/setup-contract-check.js";
+import type { SetupResult } from "../src/setup-contract.js";
+import { cliArgs } from "./cli.js";
+import { useSpawnTimeout } from "./helpers/spawn-timeout.js";
 
 useSpawnTimeout();
 
@@ -387,6 +388,27 @@ describe("current consumers keep their output", () => {
     }
   });
 
+  it("onboard diagnostics report a listener without disclosing its secret URL on stderr", () => {
+    const r = cli([
+      "onboard",
+      "--json",
+      "--diagnostics",
+      "--no-open",
+      "--timeout",
+      "0.02",
+    ]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('{"event":"listener_ready"}');
+    expect(r.stderr).not.toContain("/s/");
+    expect(r.stderr).not.toContain("page_requested");
+    expect(
+      r.stdout
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line).event)
+    ).toEqual(["url", "waiting_invite", "timeout"]);
+  });
+
   it("telegram mcp writes only JSON-RPC messages to stdout", async () => {
     const child = spawn(process.execPath, [...cliArgs(), "mcp"], {
       env: baseEnv(),
@@ -454,5 +476,46 @@ describe("current consumers keep their output", () => {
     for (const call of calls) {
       expect(call).toMatch(ALLOWED_OP_CALL);
     }
+  });
+});
+
+describe("local setup doctor", () => {
+  it("uses the setup contract without revealing the path or reading the vault", () => {
+    const log = join(home, "doctor.log");
+    const result = spawnSync(
+      process.execPath,
+      [...cliArgs(), "doctor", "--json"],
+      { encoding: "utf-8", env: baseEnv(log) }
+    );
+    expect(result.status, result.stderr).toBe(0);
+    const report = JSON.parse(result.stdout);
+    expect(setupResultErrors(report)).toEqual([]);
+    expect(report.data).toMatchObject({
+      profileWritable: true,
+      loopback: true,
+      browserReachability: "unknown",
+      profilePersistence: "unknown",
+    });
+    expect(result.stdout).not.toContain("contract-test");
+    expect(opCalls(log)).toEqual([]);
+  });
+
+  it("asks the user for help if the profile is blocked and keeps a failed listener separate", async () => {
+    const file = join(home, "not-a-folder");
+    writeFileSync(file, "");
+    const result = await diagnoseSetup(file, async () => false);
+    expect(setupResultErrors(result)).toEqual([]);
+    expect(setupExitCode(result)).toBe(2);
+    expect(result.problems.map((p) => p.id)).toEqual([
+      "config_dir_unwritable",
+      "loopback_unavailable",
+    ]);
+    expect(JSON.stringify(result)).not.toContain("not-a-folder");
+  });
+
+  it("allows private terminal login when only local HTTP is unavailable", async () => {
+    const result = await diagnoseSetup(home, async () => false);
+    expect(setupExitCode(result)).toBe(0);
+    expect(result.problems[0].severity).toBe("warning");
   });
 });

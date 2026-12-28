@@ -42,22 +42,31 @@ Use whatever tools the client exposes: MCP tools when they are there, the CLI ot
 
 `Not configured`, `Not authenticated`, `session_expired` or exit 5 mean the user has to log in.
 
-- **Shell:** run `telegram onboard --json` (in the background if your tool times out before
-  ~15 minutes). It opens a page on 127.0.0.1 where the user gets a login key (or enters their own
-  API keys), scans a QR code, types the 2FA password and picks the write mode. Relay the `url`
-  event if no browser opened. Events: `url`, `waiting_invite`, `waiting_scan`, `need_password`,
+On an agent VM with shell access, run `telegram doctor --json` first when available.
+Check `data.profileWritable` and `data.loopback`, even on exit 0. A successful self-test only
+covers the CLI process. A separate browser may still be isolated. Check for an existing session
+with `telegram check --json`. Keep the same OS user, profile and persistent home across calls.
+
+- **Shell with a private browser on the same machine:** run `telegram onboard --json --diagnostics` (omit `--diagnostics` if missing from `onboard --help`). Run it in the background if your tool times out before
+  ~15 minutes. It opens a page on 127.0.0.1 where the user gets a login key (or enters their own
+  API keys), scans a QR code, types the 2FA password and picks the write mode. Only use the URL in the private browser on this machine. Do not post the secret URL in chat.
+  Diagnostics on stderr distinguish `listener_ready`, `page_requested` and `page_active` (state poll).
+  A `page_wait` hint after 30 seconds does not prove isolation. If the browser reports connection
+  refused, stop the attempt and use the private terminal option below. Events: `url`, `waiting_invite`, `waiting_scan`, `need_password`,
   `logged_in`, `waiting_mode`, `mode`, then `done` (exit 0); `timeout` (exit 1). An `error` before
   `url` (the config folder is not writable, or the stored login could not be checked: locked store,
   no network) ends the process with
   exit 1: tell the user the message. An `error` after `url`, while the process still runs, means
   that attempt failed and the page offers a retry, so keep waiting. A stored session that Telegram no
   longer accepts gives `session_expired` and a new login on the same page. `already_logged_in`
-  exits 0 without a `done`: check with `telegram whoami`.
-- **MCP:** call `telegram_setup` and give the user the link. Nothing reports when they finish: wait
-  for their message, then check `telegram_read {"args":["whoami"]}` and `["write-access"]`. The page
+  exits 0 without a `done`: check with `telegram check --json`.
+- **MCP:** use `telegram_setup` only with a private browser on the server machine. Nothing reports when they finish: wait
+  for their message, then check `telegram_read {"args":["check"]}` and `["write-access"]`. The page
   opens on the machine that runs the MCP server.
-- **SSH or no browser:** ask the user to run `telegram auth --qr` (own API keys) or
-  `telegram auth --login-key --qr` in their own terminal. It is interactive; never run it for them.
+- **SSH or no browser:** ask the user to run `telegram auth` (own API keys) or
+  `telegram auth --login-key` in a private terminal on the same machine. Add `--qr` to scan
+  instead of typing a code. Never run these for them. If no private input channel exists, stop
+  and explain the limitation. After login verify `check --json` again from a new invocation.
 
 **`config_dir_unwritable`** (the `code` of an `error` event, or `EPERM`/`EACCES` on the config folder,
 often on Windows): your sandbox blocks `%APPDATA%\tg` (`~/.config/tg` elsewhere). Do not retry in

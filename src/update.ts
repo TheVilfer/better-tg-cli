@@ -202,6 +202,7 @@ export function maybeNotifyUpdate(argv = process.argv.slice(2)): void {
   const cmd = argv[0];
   if (
     cmd === "update" ||
+    cmd === "doctor" ||
     cmd === BACKGROUND_CHECK_COMMAND ||
     cmd === "--version" ||
     cmd === "-V"

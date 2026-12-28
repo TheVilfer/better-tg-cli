@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { Command } from "commander";
 
 import { CliError } from "../errors.js";
-import type { OnboardEvent } from "../onboard.js";
+import type { OnboardEvent, OnboardOptions } from "../onboard.js";
 import { checkStoredSession, openSetupPage } from "../setup.js";
 import { assertConfigDirWritable } from "../writable.js";
 
@@ -43,6 +43,38 @@ export function openBrowser(url: string): void {
   } catch {}
 }
 
+const PAGE_HINT_MS = 30_000;
+
+export function watchPage(
+  json: boolean,
+  diagnostics: boolean,
+  report: (line: string) => void
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => clearTimeout(timer);
+  const progress: NonNullable<OnboardOptions["onPageProgress"]> = (stage) => {
+    stop();
+    if (diagnostics) {
+      report(JSON.stringify({ event: stage }));
+    }
+    if (stage === "page_active" || (json && !diagnostics)) {
+      return;
+    }
+    timer = setTimeout(() => {
+      const message =
+        stage === "listener_ready"
+          ? "No request for the login page yet. The browser may be isolated from this process. If the page cannot open, cancel and use telegram auth in your own private terminal on this same machine. Never send login details in chat."
+          : "The login page was requested but has not polled for state. Check that the page loaded and JavaScript is enabled.";
+      report(
+        diagnostics
+          ? JSON.stringify({ event: "page_wait", stage, message })
+          : message
+      );
+    }, PAGE_HINT_MS);
+  };
+  return { progress, stop };
+}
+
 export const onboardCommand = new Command("onboard")
   .description(
     "Guided login for agents: opens a local page where you get a login key (or use your own keys), scan a QR code and enter your 2FA password; the agent never sees any of it"
@@ -50,6 +82,10 @@ export const onboardCommand = new Command("onboard")
   .option(
     "--json",
     "Print progress as JSON lines (events: already_logged_in, session_expired, url, waiting_invite, waiting_scan, need_password, logged_in, waiting_mode, mode, done, error, timeout)"
+  )
+  .option(
+    "--diagnostics",
+    "Report local page progress as JSON lines on stderr without the login URL"
   )
   .option("--no-open", "Don't open the browser, just print the URL")
   .option("--timeout <minutes>", "Give up after this many minutes", "15")
@@ -65,12 +101,19 @@ export const onboardCommand = new Command("onboard")
     async (opts: {
       json?: boolean;
       open: boolean;
+      diagnostics?: boolean;
       timeout: string;
       broker?: string;
       testDc?: boolean;
     }) => {
       let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+      const page = watchPage(!!opts.json, !!opts.diagnostics, (line) =>
+        console.error(line)
+      );
       const emit = (e: OnboardEvent) => {
+        if (e.event !== "url" && e.event !== "waiting_invite") {
+          page.stop();
+        }
         console.log(
           opts.json
             ? JSON.stringify(e)
@@ -121,7 +164,7 @@ export const onboardCommand = new Command("onboard")
         console.error(`Invalid --timeout "${opts.timeout}"`);
         process.exit(2);
       }
-      if (process.env.SSH_CONNECTION) {
+      if (process.env.SSH_CONNECTION && !opts.diagnostics) {
         console.error(
           "Note: over SSH the page on 127.0.0.1 is only reachable on this machine. Forward the port " +
             '(ssh -L <port>:127.0.0.1:<port>) or run "telegram auth --qr" in a terminal here instead.'
@@ -129,6 +172,7 @@ export const onboardCommand = new Command("onboard")
       }
 
       const session = await openSetupPage({
+        onPageProgress: page.progress,
         emit,
         testDc: opts.testDc,
         broker: opts.broker,

@@ -19,6 +19,10 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import {
+  setupExitCode,
+  setupResultErrors,
+} from "../src/setup-contract-check.js";
 import type { SetupResult } from "../src/setup-contract.js";
 import { detectInstall, updateCommandFor } from "../src/update.js";
 import {
@@ -29,7 +33,6 @@ import {
 } from "./helpers/release-fixtures.js";
 import type { ReleaseFixtureOptions } from "./helpers/release-fixtures.js";
 import { useSpawnTimeout } from "./helpers/spawn-timeout.js";
-import { setupExitCode, setupResultErrors } from "./setup-contract-check.js";
 
 useSpawnTimeout();
 

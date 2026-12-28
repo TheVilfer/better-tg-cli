@@ -289,7 +289,7 @@ const CALLS: [string[], "read" | "write" | "never" | "unknown" | "invalid"][] =
     [["connect"], "unknown"],
     [["secrets", "use", "x"], "unknown"],
     [["service", "install"], "unknown"],
-    [["doctor", "--fix"], "unknown"],
+    [["doctor", "--fix"], "never"],
     [["nope"], "unknown"],
     [["--help"], "invalid"],
     [["watch", "me"], "invalid"],
