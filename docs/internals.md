@@ -539,6 +539,12 @@ file says why.
   scopes only the cancellation of plugin runs (JSON-RPC ids are per session, so two clients may
   both use id 1).
 
+## Cloud pairing
+
+The public request contains only the profile name, a deadline, a format version and an ephemeral RSA public key. The pending private key uses compact JWE with direct A256GCM under a separate HKDF-derived profile key. The reply uses RSA-OAEP-256 and A256GCM. Both decryption paths pin their algorithms. SHA-256 fingerprints truncated to 128 bits must be verified independently by the operators. Public-key encryption alone cannot authenticate the sender.
+
+Only a new invite-based QR login is supported. The cloud saves the API ID and encrypted session using the existing invite convention. The broker API hash and 2FA input stay on the approving device. The client disconnects before the reply is sealed. A failed seal triggers a revocation attempt. Once the reply has been written, the user must revoke a stranded login from Telegram Devices. No server monitors the exchange.
+
 ## Onboarding page (`src/onboard.ts`)
 
 - The local server answers only its exact `Host` (a DNS-rebinding domain pointing at 127.0.0.1

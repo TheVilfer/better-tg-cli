@@ -1,4 +1,5 @@
 import {
+  hkdfSync,
   createCipheriv,
   createDecipheriv,
   randomBytes,
@@ -52,6 +53,18 @@ function storageKey(): Buffer {
     );
   }
   return key;
+}
+
+export function pairingKey(name: string): Uint8Array {
+  return new Uint8Array(
+    hkdfSync(
+      "sha256",
+      storageKey(),
+      Buffer.from(name),
+      "better-tg-cli/pairing/v1",
+      32
+    )
+  );
 }
 
 function context(): Buffer {
