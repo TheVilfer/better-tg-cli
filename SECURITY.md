@@ -34,6 +34,10 @@ without a shell, and keep the audit log in view.
 - **Login keys:** the broker hands out the app's `api_hash` for a single login. It is not stored
   locally. Login keys are stored hashed, limited in uses and revocable.
 
+## Pairing
+
+[Cloud pairing](docs/cloud-pairing.md) grants a new full-access login. Verify both file fingerprints through independent authenticated channels. Never approve a request from a stranger or run approval in an agent-controlled terminal. A compromised destination can use the login even if the file on disk is encrypted. Pairing cannot provide a restricted Telegram token. Revoke abandoned logins in Telegram Settings → Devices.
+
 ## Agents and prompt injection
 
 Anything an agent reads through this CLI was written by other people: messages, channel posts,
